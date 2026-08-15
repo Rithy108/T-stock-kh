@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>រិទ្ធី STOCK - ប្រព័ន្ធគ្រប់គ្រងស្តុកបុរាណ</title>
+  
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- React & React DOM CDN -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  
+  <!-- Babel Compiler for JSX -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  
+  <!-- Google Fonts for Khmer -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Kantumruy+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <style>
+    body {
+      font-family: 'Kantumruy Pro', sans-serif;
+    }
+  </style>
+</head>
+<body class="bg-[#F7F4EB]">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useMemo, useRef } = React;
+
+    // --- Configuration ---
+    const SCANNER_SCRIPT_URL = "https://unpkg.com/html5-qrcode";
+    const EXCHANGE_RATE_DEFAULT = 4100;
+    const STORAGE_KEY = "RITHY_STOCK_PRODUCTS_V1";
+    const CAT_STORAGE_KEY = "RITHY_STOCK_CATS_V1";
+    const RATE_STORAGE_KEY = "RITHY_STOCK_EXCHANGE_RATE_V1";
+
+    const KBACH_STYLE = {
+      backgroundImage: `url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M30 0c1.1 0 2 .9 2 2s-.9 2-2 2-2-.9-2-2 .9-2 2-2zm0 56c1.1 0 2 .9 2 2s-.9 2-2 2-2-.9-2-2 .9-2 2-2zM0 30c0-1.1.9-2 2-2s2 .9 2 2-.9 2-2 2-2-.9-2-2zm56 0c0-1.1.9-2 2-2s2 .9 2 2-.9 2-2 2-2-.9-2-2zM15 15c.8-.8 2.1-.8 2.8 0s.8 2.1 0 2.8-2.1.8-2.8 0-.8-2.1 0-2.8zm30 30c.8-.8 2.1-.8 2.8 0s.8 2.1 0 2.8-2.1.8-2.8 0-.8-2.1 0-2.8zm0-30c.8.8.8 2.1 0 2.8s-2.1.8-2.8 0-.8-2.1 0-2.8 2.1-.8 2.8 0zM15 45c.8.8.8 2.1 0 2.8s-2.1.8-2.8 0-.8-2.1 0-2.8 2.1-.8 2.8 0z' fill='%23C85A32' fill-opacity='0.06'/%3E%3C/svg%3E")`
+    };
+
+    function App() {
+      const [view, setView] = useState('dashboard');
+      const [products, setProducts] = useState([]);
+      const [categories, setCategories] = useState(["គ្រឿងទេស", "សម្ភារៈសិក្សា", "ភេសជ្ជៈ", "អេឡិចត្រូនិច"]);
+      const [searchQuery, setSearchQuery] = useState("");
+      const [isScanning, setIsScanning] = useState(false);
+      const [exchangeRate, setExchangeRate] = useState(EXCHANGE_RATE_DEFAULT);
+      const [isLoaded, setIsLoaded] = useState(false);
+
+      const [showRateModal, setShowRateModal] = useState(false);
+      const [tempRateInput, setTempRateInput] = useState(EXCHANGE_RATE_DEFAULT.toString());
+
+      const [formState, setFormState] = useState({
+        id: null,
+        name: "",
+        sku: "",
+        category: "គ្រឿងទេស",
+        priceUSD: "",
+        priceRiel: "",
+        quantity: "",
+        unitName: "កេស",
+        subUnitName: "ដុំ",
+        unitsPerParent: "",
+        unitPriceRiel: "",
+        image: null
+      });
+
+      const [deleteConfirm, setDeleteConfirm] = useState(null);
+      const [showCategoryModal, setShowCategoryModal] = useState(false);
+      const [newCatName, setNewCatName] = useState("");
+      const [imagePreview, setImagePreview] = useState(null);
+
+      const html5QrCode = useRef(null);
+
+      useEffect(() => {
+        const savedProducts = localStorage.getItem(STORAGE_KEY);
+        const savedCats = localStorage.getItem(CAT_STORAGE_KEY);
+        const savedRate = localStorage.getItem(RATE_STORAGE_KEY);
+        
+        if (savedProducts) setProducts(JSON.parse(savedProducts));
+        if (savedCats) setCategories(JSON.parse(savedCats));
+        if (savedRate) {
+          setExchangeRate(Number(savedRate));
+          setTempRateInput(savedRate);
+        }
+
+        const script = document.createElement("script");
+        script.src = SCANNER_SCRIPT_URL;
+        script.async = true;
+        script.onload = () => setIsLoaded(true);
+        document.body.appendChild(script);
+
+        return () => {
+          if (html5QrCode.current && html5QrCode.current.isScanning) {
+            html5QrCode.current.stop();
+          }
+          if (document.body.contains(script)) {
+            document.body.removeChild(script);
+          }
+        };
+      }, []);
+
+      useEffect(() => {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(products));
+      }, [products]);
+
+      useEffect(() => {
+        localStorage.setItem(CAT_STORAGE_KEY, JSON.stringify(categories));
+      }, [categories]);
+
+      useEffect(() => {
+        localStorage.setItem(RATE_STORAGE_KEY, exchangeRate.toString());
+      }, [exchangeRate]);
+
+      const startScanner = async (target = "search") => {
+        if (!window.Html5Qrcode) return;
+        setIsScanning(true);
+        setTimeout(async () => {
+          try {
+            html5QrCode.current = new window.Html5Qrcode("reader");
+            await html5QrCode.current.start(
+              { facingMode: "environment" },
+              { fps: 10, qrbox: { width: 250, height: 150 } },
+              (decodedText) => {
+                stopScanner();
+                if (target === "form") {
+                  setFormState(prev => ({ ...prev, sku: decodedText }));
+                } else {
+                  const found = products.find(p => p.sku === decodedText);
+                  if (found) { 
+                    setSearchQuery(decodedText); 
+                    setView('products'); 
+                  } else {
+                    handleResetForm();
+                    setFormState(prev => ({ ...prev, sku: decodedText }));
+                    setView('add');
+                  }
+                }
+              },
+              () => {}
+            );
+          } catch (err) {
+            setIsScanning(false);
+          }
+        }, 300);
+      };
+
+      const stopScanner = async () => {
+        if (html5QrCode.current) {
+          try {
+            if (html5QrCode.current.isScanning) {
+              await html5QrCode.current.stop();
+            }
+          } catch (e) {
+            console.error(e);
+          }
+        }
+        setIsScanning(false);
+      };
+
+      const handleInputChange = (e) => {
+        const { name, value } = e.target;
+        setFormState(prev => {
+          let newState = { ...prev, [name]: value };
+          if (name === "priceUSD") {
+            newState.priceRiel = value === "" ? "" : Math.round(parseFloat(value) * exchangeRate).toString();
+          }
+          return newState;
+        });
+      };
+
+      const handleSaveRate = (e) => {
+        e.preventDefault();
+        const parsedRate = parseInt(tempRateInput, 10);
+        if (!isNaN(parsedRate) && parsedRate > 0) {
+          setExchangeRate(parsedRate);
+          setShowRateModal(false);
+        }
+      };
+
+      const handleImageUpload = (e) => {
+        const file = e.target.files[0];
+        if (file) {
+          const reader = new FileReader();
+          reader.onloadend = () => {
+            setImagePreview(reader.result);
+            setFormState(prev => ({ ...prev, image: reader.result }));
+          };
+          reader.readAsDataURL(file);
+        }
+      };
+
+      const handleSave = (e) => {
+        e.preventDefault();
+        const qty = parseInt(formState.quantity) || 0;
+        const productData = {
+          ...formState,
+          id: formState.id || Date.now(),
+          priceUSD: parseFloat(formState.priceUSD) || 0,
+          priceRiel: parseInt(formState.priceRiel) || 0,
+          quantity: qty,
+          updatedAt: new Date().toISOString()
+        };
+
+        if (formState.id) {
+          setProducts(prev => prev.map(p => p.id === formState.id ? productData : p));
+        } else {
+          setProducts(prev => [productData, ...prev]);
+        }
+        handleResetForm();
+        setView('products');
+      };
+
+      const handleResetForm = () => {
+        setFormState({ 
+          id: null, name: "", sku: "", category: categories[0] || "", 
+          priceUSD: "", priceRiel: "", quantity: "", 
+          unitName: "កេស", subUnitName: "ដុំ", unitsPerParent: "", 
+          unitPriceRiel: "", image: null 
+        });
+        setImagePreview(null);
+      };
+
+      const handleAddCategory = (e) => {
+        e.preventDefault();
+        if (newCatName.trim() && !categories.includes(newCatName.trim())) {
+          setCategories([...categories, newCatName.trim()]);
+          setNewCatName("");
+        }
+      };
+
+      const stats = useMemo(() => {
+        const totalUSD = products.reduce((acc, curr) => acc + (curr.priceUSD * curr.quantity), 0);
+        return { 
+          totalUSD, 
+          totalRiel: totalUSD * exchangeRate, 
+          totalItems: products.length, 
+          lowStock: products.filter(p => p.quantity <= 5).length 
+        };
+      }, [products, exchangeRate]);
+
+      const filteredProducts = products.filter(p => 
+        p.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
+        p.sku.toLowerCase().includes(searchQuery.toLowerCase())
+      );
+
+      const Modal = ({ title, children, onClose }) => (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-[#2C5E7A]/70 backdrop-blur-xs animate-in fade-in duration-200">
+          <div className="w-full max-w-md bg-[#F7F4EB] border-2 border-[#C85A32] rounded-2xl overflow-hidden shadow-[6px_6px_0px_#2C5E7A]">
+            <div className="px-6 py-4 border-b-2 border-[#C85A32] flex justify-between items-center bg-[#E5A93C]">
+              <h3 className="font-bold text-[#2C5E7A] text-base flex items-center gap-2">
+                <i data-lucide="bookmark" class="w-4 h-4 text-[#C85A32]"></i> {title}
+              </h3>
+              <button onClick={onClose} className="p-1 hover:bg-[#C85A32]/20 rounded-full transition-colors text-[#2C5E7A]">
+                <i data-lucide="x" class="w-5 h-5"></i>
+              </button>
+            </div>
+            <div className="p-6">
+              {children}
+            </div>
+          </div>
+        </div>
+      );
+
+      useEffect(() => {
+        if (window.lucide) {
+          window.lucide.createIcons();
+        }
+      });
+
+      return (
+        <div className="min-h-screen bg-[#F7F4EB] text-[#2C5E7A] font-sans pb-24 selection:bg-[#E5A93C] selection:text-[#2C5E7A]">
+          {/* Header */}
+          <header className="sticky top-0 w-full z-50 bg-[#E5A93C] border-b-4 border-[#C85A32] flex justify-between items-center px-5 h-16 shadow-md">
+            <div className="flex items-center gap-3">
+              <div onClick={() => setView('dashboard')} className="w-10 h-10 rounded-xl bg-[#C85A32] border-2 border-[#2C5E7A] flex items-center justify-center text-[#F7F4EB] cursor-pointer shadow-[2px_2px_0px_#2C5E7A] active:translate-y-0.5">
+                <i data-lucide="store" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <h1 onClick={() => setView('dashboard')} className="text-xl font-black text-[#C85A32] cursor-pointer tracking-wide drop-shadow-[1px_1px_0px_#F7F4EB]">
+                  រិទ្ធី <span className="text-[#2C5E7A]">STOCK</span>
+                </h1>
+                <p className="text-[9px] font-bold text-[#2C5E7A] tracking-widest -mt-1 uppercase">ប្រព័ន្ធគ្រប់គ្រងស្តុកបុរាណ</p>
+              </div>
+            </div>
+            
+            <div className="flex items-center gap-2 bg-[#F7F4EB] px-3 py-1.5 rounded-xl border-2 border-[#2C5E7A] shadow-[2px_2px_0px_#2C5E7A]">
+                <button 
+                  onClick={() => {
+                    setTempRateInput(exchangeRate.toString());
+                    setShowRateModal(true);
+                  }}
+                  className="flex items-center gap-1 text-[11px] font-black text-[#2C5E7A] hover:text-[#C85A32] transition-colors"
+                  title="ចុចដើម្បីកែប្រែអត្រាប្តូរប្រាក់"
+                >
+                  <i data-lucide="coins" class="w-3.5 h-3.5 text-[#C85A32]"></i>
+                  <span>១$ = {exchangeRate.toLocaleString()}៛</span>
+                  <i data-lucide="edit-3" class="w-3 h-3 ml-0.5 opacity-70"></i>
+                </button>
+                <button onClick={() => setShowCategoryModal(true)} className="p-1 text-[#2C5E7A] hover:text-[#C85A32] transition-colors border-l border-[#2C5E7A]/30 pl-2 ml-0.5">
+                  <i data-lucide="grid" class="w-4 h-4"></i>
+                </button>
+            </div>
+          </header>
+
+          <main className="px-5 pt-6 max-w-2xl mx-auto">
+            {/* VIEW: DASHBOARD */}
+            {view === 'dashboard' && (
+              <div className="space-y-6">
+                <section className="bg-[#E8DFC8] rounded-3xl p-6 border-3 border-[#2C5E7A] relative overflow-hidden shadow-[6px_6px_0px_#C85A32]" style={KBACH_STYLE}>
+                  <div className="flex justify-between items-start mb-2">
+                    <span className="text-[10px] font-black text-[#F7F4EB] bg-[#C85A32] px-3 py-1 rounded-full border border-[#2C5E7A] uppercase tracking-wider">
+                      របាយការណ៍ស្តុកសរុប
+                    </span>
+                    <button 
+                      onClick={() => {
+                        setTempRateInput(exchangeRate.toString());
+                        setShowRateModal(true);
+                      }} 
+                      className="text-[10px] font-bold text-[#2C5E7A] bg-[#E5A93C] px-2 py-0.5 rounded-lg border border-[#2C5E7A] hover:bg-[#C85A32] hover:text-[#F7F4EB] transition-colors flex items-center gap-1"
+                    >
+                      <i data-lucide="coins" class="w-3 h-3"></i> ១$ = {exchangeRate}៛ <i data-lucide="edit-3" class="w-2.5 h-2.5"></i>
+                    </button>
+                  </div>
+                  
+                  <h2 className="text-4xl font-extrabold text-[#2C5E7A] mb-1 tracking-tight">${stats.totalUSD.toLocaleString()}</h2>
+                  <p className="text-lg font-extrabold text-[#C85A32]">៛ {stats.totalRiel.toLocaleString()}</p>
+                  
+                  <div className="mt-6 grid grid-cols-2 gap-4">
+                     <div className="bg-[#F7F4EB] border-2 border-[#2C5E7A] p-3.5 rounded-2xl shadow-[3px_3px_0px_#2C5E7A]">
+                        <p className="text-[9px] text-[#2C5E7A] uppercase font-black mb-0.5">មុខទំនិញសរុប</p>
+                        <p className="font-black text-[#C85A32] text-2xl">{stats.totalItems} <span className="text-xs font-bold text-[#2C5E7A]">មុខ</span></p>
+                     </div>
+                     <div className="bg-[#F7F4EB] border-2 border-[#2C5E7A] p-3.5 rounded-2xl shadow-[3px_3px_0px_#2C5E7A]">
+                        <p className="text-[9px] text-[#2C5E7A] uppercase font-black mb-0.5">ស្តុកជិតអស់</p>
+                        <p className="font-black text-[#E5A93C] text-2xl">{stats.lowStock} <span className="text-xs font-bold text-[#2C5E7A]">មុខ</span></p>
+                     </div>
+                  </div>
+                </section>
+
+                <div className="grid grid-cols-2 gap-4">
+                   <button onClick={() => setView('products')} className="bg-[#2C5E7A] p-5 rounded-2xl border-2 border-[#2C5E7A] flex flex-col items-center gap-2 active:translate-y-1 transition-all shadow-[4px_4px_0px_#C85A32] group text-[#F7F4EB]">
+                      <div className="w-12 h-12 rounded-xl bg-[#E5A93C] border-2 border-[#F7F4EB] flex items-center justify-center text-[#2C5E7A] group-hover:scale-105 transition-transform shadow-[2px_2px_0px_#F7F4EB]">
+                        <i data-lucide="package" class="w-6 h-6"></i>
+                      </div>
+                      <span className="text-[12px] font-black uppercase tracking-wider text-[#E5A93C]">បញ្ជីទំនិញ</span>
+                   </button>
+                   
+                   <button onClick={() => { handleResetForm(); setView('add'); }} className="bg-[#C85A32] p-5 rounded-2xl border-2 border-[#2C5E7A] flex flex-col items-center gap-2 active:translate-y-1 transition-all shadow-[4px_4px_0px_#2C5E7A] text-[#F7F4EB] group">
+                      <div className="w-12 h-12 rounded-xl bg-[#F7F4EB] border-2 border-[#2C5E7A] flex items-center justify-center text-[#C85A32] group-hover:scale-105 transition-transform shadow-[2px_2px_0px_#2C5E7A]">
+                        <i data-lucide="plus-circle" class="w-6 h-6"></i>
+                      </div>
+                      <span className="text-[12px] font-black uppercase tracking-wider text-[#F7F4EB]">បន្ថែមទំនិញ</span>
+                   </button>
+                </div>
+
+                <button onClick={() => startScanner("search")} className="w-full bg-[#E5A93C] py-5 rounded-2xl border-2 border-[#2C5E7A] flex items-center justify-center gap-3 active:translate-y-1 transition-all shadow-[4px_4px_0px_#2C5E7A]">
+                    <i data-lucide="scan-line" class="w-6 h-6 text-[#2C5E7A]"></i>
+                    <span className="font-black text-[#2C5E7A] text-sm uppercase tracking-wide">ស្កេនបាកូដស្វែងរកទំនិញ</span>
+                </button>
+              </div>
+            )}
+
+            {/* VIEW: PRODUCTS LIST */}
+            {view === 'products' && (
+              <div className="space-y-4">
+                <div className="flex items-center gap-3 mb-2">
+                    <button onClick={() => setView('dashboard')} className="p-3 bg-[#E8DFC8] border-2 border-[#2C5E7A] rounded-xl text-[#2C5E7A] shadow-[2px_2px_0px_#2C5E7A] active:translate-y-0.5">
+                        <i data-lucide="chevron-left" class="w-5 h-5"></i>
+                    </button>
+                    <div className="relative flex-1">
+                      <i data-lucide="search" class="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 text-[#2C5E7A]/60"></i>
+                      <input 
+                        type="text" 
+                        placeholder="ស្វែងរកឈ្មោះ ឬ លេខកូដ..." 
+                        className="w-full bg-[#F7F4EB] border-2 border-[#2C5E7A] rounded-xl py-3 pl-11 pr-4 text-sm font-bold text-[#2C5E7A] placeholder-[#2C5E7A]/50 focus:ring-2 focus:ring-[#E5A93C] outline-none shadow-[3px_3px_0px_#2C5E7A]" 
+                        value={searchQuery} 
+                        onChange={(e) => setSearchQuery(e.target.value)} 
+                      />
+                    </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3.5">
+                  {filteredProducts.map(p => (
+                    <div key={p.id} className="bg-[#F7F4EB] border-2 border-[#2C5E7A] p-3.5 rounded-2xl flex gap-3.5 shadow-[4px_4px_0px_#2C5E7A] relative overflow-hidden group">
+                      <div className="w-20 h-20 rounded-xl overflow-hidden flex-shrink-0 bg-[#E8DFC8] border-2 border-[#2C5E7A] flex items-center justify-center">
+                        {p.image ? (
+                            <img src={p.image} className="w-full h-full object-cover" alt={p.name} />
+                        ) : (
+                            <i data-lucide="package" class="w-7 h-7 text-[#2C5E7A]/40"></i>
+                        )}
+                      </div>
+                      
+                      <div className="flex-1 min-w-0 flex flex-col justify-between py-0.5">
+                        <div className="flex justify-between items-start gap-2">
+                            <div className="min-w-0">
+                                <h4 className="font-black text-sm truncate text-[#2C5E7A]">{p.name}</h4>
+                                <p className="text-[10px] text-[#C85A32] font-bold mt-0.5">{p.category} • <span className="font-mono text-[#2C5E7A]">{p.sku || 'គ្មាន SKU'}</span></p>
+                            </div>
+                            <div className="text-right flex-shrink-0">
+                                <p className="text-base font-black text-[#2C5E7A]">${p.priceUSD}</p>
+                                <p className="text-[10px] font-bold text-[#C85A32]">៛ {p.priceRiel.toLocaleString()}</p>
+                            </div>
+                        </div>
+                        
+                        <div className="flex justify-between items-end mt-2">
+                          <div className="space-y-0.5">
+                            <span className={`text-[10px] font-black px-2.5 py-0.5 rounded-md border-2 ${p.quantity <= 5 ? 'border-[#C85A32] text-[#C85A32] bg-[#C85A32]/10' : 'border-[#3A6B56] text-[#3A6B56] bg-[#3A6B56]/10'}`}>
+                                ស្តុក: {p.quantity} {p.unitName}
+                            </span>
+                            {p.unitsPerParent && (
+                                <p className="text-[9px] text-[#2C5E7A] font-bold italic">១{p.unitName} = {p.unitsPerParent}{p.subUnitName}</p>
+                            )}
+                          </div>
+                          
+                          <div className="flex gap-1.5">
+                            <button onClick={() => { setFormState(p); setImagePreview(p.image); setView('edit'); }} className="w-8 h-8 rounded-lg bg-[#E5A93C] border-2 border-[#2C5E7A] flex items-center justify-center text-[#2C5E7A] hover:bg-[#C85A32] hover:text-[#F7F4EB] transition-colors shadow-[1px_1px_0px_#2C5E7A]"><i data-lucide="edit-3" class="w-3.5 h-3.5"></i></button>
+                            <button onClick={() => setDeleteConfirm(p)} className="w-8 h-8 rounded-lg bg-[#C85A32] border-2 border-[#2C5E7A] flex items-center justify-center text-[#F7F4EB] hover:bg-[#2C5E7A] transition-colors shadow-[1px_1px_0px_#2C5E7A]"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                  
+                  {filteredProducts.length === 0 && (
+                    <div className="text-center py-20 space-y-3 bg-[#E8DFC8]/50 border-2 border-dashed border-[#2C5E7A]/40 rounded-2xl">
+                        <i data-lucide="package" class="w-10 h-10 mx-auto text-[#2C5E7A]/40"></i>
+                        <p className="text-xs font-bold text-[#2C5E7A]/60">មិនមានទំនិញក្នុងបញ្ជីទេ</p>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* VIEW: ADD / EDIT FORM */}
+            {(view === 'add' || view === 'edit') && (
+              <div className="bg-[#F7F4EB] border-3 border-[#2C5E7A] rounded-3xl p-6 mb-10 shadow-[6px_6px_0px_#2C5E7A]">
+                <div className="flex items-center justify-between border-b-2 border-[#2C5E7A] pb-4 mb-5">
+                  <h3 className="font-black text-lg text-[#2C5E7A] flex items-center gap-2">
+                    <i data-lucide="plus-circle" class="w-5 h-5 text-[#C85A32]"></i>
+                    {view === 'add' ? 'បន្ថែមទំនិញថ្មី' : 'កែប្រែព័ត៌មានទំនិញ'}
+                  </h3>
+                  <button onClick={() => setView('dashboard')} className="p-1 hover:bg-[#C85A32]/10 rounded-lg text-[#2C5E7A]">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                  </button>
+                </div>
+
+                <form onSubmit={handleSave} className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-black text-[#2C5E7A] mb-1">ឈ្មោះទំនិញ *</label>
+                    <input required type="text" name="name" value={formState.name} onChange={handleInputChange} className="w-full bg-[#E8DFC8]/40 border-2 border-[#2C5E7A] rounded-xl px-3 py-2 text-sm font-bold text-[#2C5E7A] outline-none focus:bg-[#F7F4EB]" placeholder="ឧ. ទឹកស៊ីអ៊ីវ" />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-black text-[#2C5E7A] mb-1">ប្រភេទទំនិញ</label>
+                      <select name="category" value={formState.category} onChange={handleInputChange} className="w-full bg-[#E8DFC8]/40 border-2 border-[#2C5E7A] rounded-xl px-3 py-2 text-sm font-bold text-[#2C5E7A] outline-none">
+                        {categories.map((c, i) => <option key={i} value={c}>{c}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-black text-[#2C5E7A] mb-1">បាកូដ / SKU</label>
+                      <div className="flex gap-1">
+                        <input type="text" name="sku" value={formState.sku} onChange={handleInputChange} className="w-full bg-[#E8DFC8]/40 border-2 border-[#2C5E7A] rounded-xl px-3 py-2 text-sm font-bold text-[#2C5E7A] outline-none" placeholder="123456" />
+                        <button type="button" onClick={() => startScanner("form")} className="p-2 bg-[#E5A93C] border-2 border-[#2C5E7A] rounded-xl text-[#2C5E7A] flex-shrink-0"><i data-lucide="camera" class="w-4 h-4"></i></button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-black text-[#2C5E7A] mb-1">តម្លៃ ($ USD) *</label>
+                      <input required type="number" step="0.01" name="priceUSD" value={formState.priceUSD} onChange={handleInputChange} className="w-full bg-[#E8DFC8]/40 border-2 border-[#2C5E7A] rounded-xl px-3 py-2 text-sm font-bold text-[#2C5E7A] outline-none" placeholder="0.00" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-black text-[#2C5E7A] mb-1">តម្លៃ (៛ Riel)</label>
+                      <input type="number" name="priceRiel" value={formState.priceRiel} onChange={handleInputChange} className="w-full bg-[#E8DFC8]/40 border-2 border-[#2C5E7A] rounded-xl px-3 py-2 text-sm font-bold text-[#2C5E7A] outline-none" placeholder="0" />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-black text-[#2C5E7A] mb-1">ចំនួនក្នុងស្តុក *</label>
+                      <input required type="number" name="quantity" value={formState.quantity} onChange={handleInputChange} className="w-full bg-[#E8DFC8]/40 border-2 border-[#2C5E7A] rounded-xl px-3 py-2 text-sm font-bold text-[#2C5E7A] outline-none" placeholder="0" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-black text-[#2C5E7A] mb-1">ខ្នាតធំ</label>
+                      <input type="text" name="unitName" value={formState.unitName} onChange={handleInputChange} className="w-full bg-[#E8DFC8]/40 border-2 border-[#2C5E7A] rounded-xl px-3 py-2 text-sm font-bold text-[#2C5E7A] outline-none" placeholder="កេស / កញ្ចប់" />
+                    </div>
+                  </div>
+
+                  {/* Image Upload Area */}
+                  <div>
+                    <label className="block text-xs font-black text-[#2C5E7A] mb-1">រូបភាពទំនិញ</label>
+                    <div className="flex items-center gap-3">
+                      <label className="cursor-pointer bg-[#E8DFC8] border-2 border-[#2C5E7A] rounded-xl px-4 py-2 text-xs font-black text-[#2C5E7A] hover:bg-[#E5A93C] transition-colors shadow-[2px_2px_0px_#2C5E7A] flex items-center gap-1.5">
+                        <i data-lucide="camera" class="w-4 h-4"></i> ជ្រើសរើសរូបភាព
+                        <input type="file" accept="image/*" onChange={handleImageUpload} className="hidden" />
+                      </label>
+                      {imagePreview && (
+                        <div className="w-12 h-12 rounded-lg border-2 border-[#2C5E7A] overflow-hidden">
+                          <img src={imagePreview} className="w-full h-full object-cover" alt="Preview" />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex gap-3 pt-4 border-t-2 border-[#2C5E7A]">
+                    <button type="button" onClick={() => setView('dashboard')} className="flex-1 py-3 bg-[#E8DFC8] border-2 border-[#2C5E7A] rounded-xl font-black text-[#2C5E7A] shadow-[2px_2px_0px_#2C5E7A]">បោះបង់</button>
+                    <button type="submit" className="flex-1 py-3 bg-[#C85A32] border-2 border-[#2C5E7A] rounded-xl font-black text-[#F7F4EB] shadow-[2px_2px_0px_#2C5E7A]">រក្សាទុក</button>
+                  </div>
+                </form>
+              </div>
+            )}
+          </main>
+
+          {/* Scanner Overlay Modal */}
+          {isScanning && (
+            <div className="fixed inset-0 z-[120] bg-black/80 flex flex-col items-center justify-center p-4">
+              <div className="w-full max-w-sm bg-[#F7F4EB] border-3 border-[#C85A32] rounded-3xl overflow-hidden p-4 text-center space-y-4">
+                <h3 className="font-black text-[#2C5E7A]">កំពុងស្កេនបាកូដ...</h3>
+                <div id="reader" className="w-full rounded-2xl overflow-hidden border-2 border-[#2C5E7A]"></div>
+                <button onClick={stopScanner} className="w-full py-3 bg-[#C85A32] border-2 border-[#2C5E7A] rounded-xl font-black text-[#F7F4EB]">
+                  បិទម៉ាស៊ីនស្កេន
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Exchange Rate Modal */}
+          {showRateModal && (
+            <Modal title="កែប្រែអត្រាប្តូរប្រាក់" onClose={() => setShowRateModal(false)}>
+              <form onSubmit={handleSaveRate} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-black text-[#2C5E7A] mb-1">១ ដុល្លារ ($) = ប៉ុន្មានរៀល (៛)?</label>
+                  <input type="number" value={tempRateInput} onChange={(e) => setTempRateInput(e.target.value)} className="w-full bg-[#E8DFC8]/40 border-2 border-[#2C5E7A] rounded-xl px-3 py-2 text-base font-black text-[#2C5E7A] outline-none" placeholder="4100" />
+                </div>
+                <button type="submit" className="w-full py-3 bg-[#C85A32] border-2 border-[#2C5E7A] rounded-xl font-black text-[#F7F4EB] shadow-[2px_2px_0px_#2C5E7A]">រក្សាទុក</button>
+              </form>
+            </Modal>
+          )}
+
+          {/* Manage Category Modal */}
+          {showCategoryModal && (
+            <Modal title="គ្រប់គ្រងប្រភេទទំនិញ" onClose={() => setShowCategoryModal(false)}>
+              <div className="space-y-4">
+                <form onSubmit={handleAddCategory} className="flex gap-2">
+                  <input type="text" value={newCatName} onChange={(e) => setNewCatName(e.target.value)} placeholder="ឈ្មោះប្រភេទថ្មី..." className="flex-1 bg-[#E8DFC8]/40 border-2 border-[#2C5E7A] rounded-xl px-3 py-2 text-sm font-bold text-[#2C5E7A] outline-none" />
+                  <button type="submit" className="px-4 bg-[#C85A32] border-2 border-[#2C5E7A] rounded-xl font-black text-[#F7F4EB]">បន្ថែម</button>
+                </form>
+                <div className="flex flex-wrap gap-2 pt-2">
+                  {categories.map((cat, idx) => (
+                    <span key={idx} className="bg-[#E8DFC8] border-2 border-[#2C5E7A] px-3 py-1 rounded-lg text-xs font-bold text-[#2C5E7A] flex items-center gap-1.5">
+                      {cat}
+                      {categories.length > 1 && (
+                        <button type="button" onClick={() => setCategories(categories.filter(c => c !== cat))} className="text-[#C85A32] hover:text-black">
+                          <i data-lucide="x" class="w-3 h-3"></i>
+                        </button>
+                      )}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </Modal>
+          )}
+
+          {/* Delete Confirm Modal */}
+          {deleteConfirm && (
+            <Modal title="បញ្ជាក់ការលុប" onClose={() => setDeleteConfirm(null)}>
+              <div className="space-y-4 text-center">
+                <p className="text-sm font-bold text-[#2C5E7A]">តើអ្នកពិតជាចង់លុបទំនិញ "<span className="text-[#C85A32] font-black">{deleteConfirm.name}</span>" នេះមែនទេ?</p>
+                <div className="flex gap-3 pt-2">
+                  <button onClick={() => setDeleteConfirm(null)} className="flex-1 py-2.5 bg-[#E8DFC8] border-2 border-[#2C5E7A] rounded-xl font-black text-[#2C5E7A]">បោះបង់</button>
+                  <button onClick={() => { setProducts(products.filter(p => p.id !== deleteConfirm.id)); setDeleteConfirm(null); }} className="flex-1 py-2.5 bg-[#C85A32] border-2 border-[#2C5E7A] rounded-xl font-black text-[#F7F4EB]">លុបចេញ</button>
+                </div>
+              </div>
+            </Modal>
+          )}
+
+          {/* Bottom Navigation */}
+          <nav className="fixed bottom-0 left-0 right-0 bg-[#E5A93C] border-t-4 border-[#C85A32] h-16 flex items-center justify-around z-40 px-4 shadow-lg">
+            <button onClick={() => setView('dashboard')} className={`flex flex-col items-center gap-1 ${view === 'dashboard' ? 'text-[#C85A32]' : 'text-[#2C5E7A]'}`}>
+              <i data-lucide="layout-dashboard" class="w-5 h-5"></i>
+              <span className="text-[10px] font-black">ដើម</span>
+            </button>
+            <button onClick={() => setView('products')} className={`flex flex-col items-center gap-1 ${view === 'products' ? 'text-[#C85A32]' : 'text-[#2C5E7A]'}`}>
+              <i data-lucide="package" class="w-5 h-5"></i>
+              <span className="text-[10px] font-black">បញ្ជីទំនិញ</span>
+            </button>
+            <button onClick={() => { handleResetForm(); setView('add'); }} className={`flex flex-col items-center gap-1 ${view === 'add' ? 'text-[#C85A32]' : 'text-[#2C5E7A]'}`}>
+              <i data-lucide="plus-circle" class="w-5 h-5"></i>
+              <span className="text-[10px] font-black">បន្ថែម</span>
+            </button>
+          </nav>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
